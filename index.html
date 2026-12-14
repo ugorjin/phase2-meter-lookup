@@ -316,13 +316,26 @@
 
       if (!matches.length) {
         resultsArea.innerHTML = `
-          <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--error)] text-center space-y-1.5">
-            <div class="text-sm font-bold text-[var(--error)]">Not in Phase 2 Allocation</div>
-            <div class="text-xs text-[var(--muted-foreground)]">
-              No Phase 2 meter matches <span class="font-mono font-semibold text-[var(--foreground)]">${q}</span>.<br/>
+          <div class="p-4 rounded-2xl bg-[var(--card,#ffffff)] border border-[var(--error,#dc2626)] text-center space-y-2.5">
+            <div class="text-sm font-bold text-[var(--error,#dc2626)]">Not in Phase 2 Allocation</div>
+            <div class="text-xs text-[var(--muted-foreground,#64748b)]">
+              No Phase 2 meter matches <span class="font-mono font-semibold text-[var(--foreground,#0f172a)]">${q}</span>.<br/>
               It may belong to Phase 1, Kafin-Koro, or Unassigned spare stock.
             </div>
+            <button type="button"
+              class="scan-next-btn inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)] active:scale-95 transition">
+              Scan Next
+            </button>
           </div>`;
+        resultsArea.querySelectorAll(".scan-next-btn").forEach(btn => {
+          btn.addEventListener("click", () => openScanner());
+        });
+        if (fromScan) {
+          input.value = "";
+          clearBtn.classList.add("hidden");
+          if (navigator.vibrate) navigator.vibrate(150);
+          playBeep(false);
+        }
         return;
       }
 
@@ -455,9 +468,11 @@
 
     function onBarcodeDetected(rawText) {
       const digits = (rawText || "").replace(/\D/g, "");
-      // STRON meter barcodes are 10-13 digits (11-digit serial or 12-digit with leading 0)
+      // STRON meter barcodes are 8-14 digits (11-digit serial or 12-digit with leading 0)
       if (digits.length >= 8 && digits.length <= 14) {
         stopScanner();
+        input.value = "";
+        clearBtn.classList.add("hidden");
         runSearch(digits, true);
         return true;
       }
@@ -486,6 +501,10 @@
 
     async function openScanner() {
       scannerHint.classList.add("hidden");
+      // Always clear the search field as soon as Scan is tapped
+      input.value = "";
+      clearBtn.classList.add("hidden");
+      input.blur();
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         scannerHint.textContent = "Camera access requires opening this page over HTTPS. Type the last 4 or 6 digits above.";
