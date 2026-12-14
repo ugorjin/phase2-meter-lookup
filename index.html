@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Phase 2 STRON Meter Lookup</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js" defer></script>
+  <style>
+    @keyframes scanline {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(156px); }
+    }
+    .scan-line { animation: scanline 2s ease-in-out infinite; }
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  </style>
+</head>
+<body class="bg-[var(--background,#f8fafc)] text-[var(--foreground,#0f172a)] antialiased min-h-screen">
+  <div class="max-w-lg mx-auto px-3 py-2.5 sm:py-4 space-y-2.5">
+
+    <!-- Ultra-compact single-row Header -->
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)]">
+          Phase 2
+        </span>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">STRON Meter Lookup</h1>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="text-xs text-[var(--muted-foreground,#64748b)] font-mono hidden xs:inline" id="totalCountBadge">7,104</span>
+        <button id="toggleSitesBtn" type="button"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] text-[var(--foreground,#0f172a)] active:scale-95 transition">
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground,#64748b)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
+          </svg>
+          <span>Sites</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-row Search + Scan Bar (keeps Results high above mobile keypad) -->
+    <section class="space-y-1.5">
+      <div class="flex items-stretch gap-2">
+        <div class="relative flex-1 flex items-center min-w-0">
+          <svg class="w-4 h-4 text-[var(--muted-foreground,#64748b)] absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z" />
+          </svg>
+          <input id="meterInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" spellcheck="false"
+            placeholder="Last 4–6 digits or serial"
+            class="w-full pl-9 pr-8 py-2.5 rounded-xl bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] text-base font-mono tracking-wider text-[var(--foreground,#0f172a)] placeholder:text-[var(--placeholder,#94a3b8)] focus:outline-none focus:ring-2 focus:ring-[var(--primary,#1d4ed8)]" />
+          <button id="clearBtn" type="button" aria-label="Clear"
+            class="hidden absolute right-2 p-1 rounded-lg text-[var(--muted-foreground,#64748b)] hover:text-[var(--foreground,#0f172a)]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <button id="scanBtn" type="button" aria-label="Scan Meter Barcode"
+          class="shrink-0 px-3.5 py-2.5 rounded-xl bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 active:scale-95 transition shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5ZM13.5 15.75h.008v.008H13.5v-.008Zm0 3h.008v.008H13.5v-.008Zm3-3h.008v.008H16.5v-.008Zm0 3h.008v.008H16.5v-.008Zm3-3h.008v.008H19.5v-.008Zm0 3h.008v.008H19.5v-.008Z" />
+          </svg>
+          <span>Scan</span>
+        </button>
+      </div>
+      <p id="scannerHint" class="hidden text-xs text-[var(--warning,#b45309)] leading-snug"></p>
+    </section>
+
+    <!-- Results Area (starts ~100px from top — fully visible above phone keypad) -->
+    <section id="resultsArea" class="space-y-2" aria-live="polite"></section>
+
+    <!-- Recent Lookups -->
+    <section id="recentSection" class="hidden space-y-1.5 pt-1">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground,#64748b)]">Recent</h2>
+        <button id="clearRecentBtn" type="button" class="text-xs text-[var(--link,#1d4ed8)] hover:underline">Clear</button>
+      </div>
+      <div id="recentList" class="flex flex-wrap gap-1.5"></div>
+    </section>
+
+    <!-- Collapsible Site Allocation Summary -->
+    <section id="sitesPanel" class="hidden bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] rounded-2xl p-3.5 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold">Phase 2 Allocation (11 Sites)</h2>
+        <span class="text-xs text-[var(--muted-foreground,#64748b)]">Udeni: Phase 1 only</span>
+      </div>
+      <div id="sitesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+    </section>
+
+  </div>
+
+  <!-- Camera Barcode Scanner Modal -->
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse"></span>
+          <span class="text-sm font-semibold">Align Meter Barcode</span>
+        </div>
+        <button id="closeScannerBtn" type="button" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+          Cancel
+        </button>
+      </div>
+      <div class="relative bg-black aspect-[4/3] w-full overflow-hidden">
+        <video id="scannerVideo" class="w-full h-full object-cover" autoplay playsinline muted></video>
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div class="w-4/5 h-44 border-2 border-[var(--primary)] rounded-xl relative overflow-hidden">
+            <div class="scan-line w-full h-0.5 bg-[var(--primary)] shadow-[0_0_8px_var(--primary)]"></div>
+          </div>
+        </div>
+      </div>
+      <div class="px-4 py-3 flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span id="scannerStatus">Point camera at the 11-digit meter barcode…</span>
+        <button id="torchBtn" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--foreground)]">
+          Flash
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Lossless run-length encoded Phase 2 real STRON meters (5-digit offsets after "58105" + Luhn check digit)
+    const P2_RUNS = {"Saminaka":[[34560,3],34569,34571,[34573,5],[34579,4],[34587,2],34633,34635,34637,34639,[34641,2],[34644,5],34650,34811,34816,[34819,2],[34825,3],34829,35011,[35013,5],35019,[35023,3],35027,35029,35211,35214,[35216,2],[35219,2],[35223,6],35435,35437,35511,35513,35516,[35521,3],35528,35530,36197,36203,36207,36593,36598,[36602,2],[36609,2],37191,[37194,3],[37199,2],[37203,2],[37207,4],37318,[37782,3],37789,37792,37800,[37805,2],37809,[37811,4],[37817,2],37821,[37824,2],37827,[37829,2],38721,38723,38725,38728,[38832,2],38836,[38839,4],38844,38998,[39006,2],39010,[39332,4],[39337,3],39341,39344,39346,[39348,2],39433,39435,[39437,3],[39441,10],39683,39806,[40094,2],[40098,2],40107,40109,[40151,3],[40155,2],[40163,2],[40167,3],40311,40316,[40320,2],[40323,2],40330,40382,40384,40386,40388,[40491,2],[40494,3],[40498,2],40504,[40507,2],[40510,3],[40514,2],[40519,4],40524,[40527,3],[40553,2],40561,[40591,2],40601,[40604,3],41021,41023,41029,[41071,2],41075,[41078,2],[41081,2],[41084,5],41090,41251,41264,[41291,3],41295,[41297,2],[41300,3],[41305,2],[41951,2],41954,41958,[41960,2],[41966,3],42137,42142,42148,[42252,4],[42262,2],42270,[42652,3],[42657,2],42661,42664,42669,42671,42675,42677,42679,[42683,4],42689,42736,42772,42783,42790,42931,42934,42941,[42945,5],[43112,4],43119,[43124,2],[43129,2],43812,43814],"Adabu":[[56433,38],[57091,20],[57291,20],[57331,20],[57491,40],[57571,20],[57691,20],57774,57787,[57851,20],[57931,20],[57991,20],[58111,20],[58151,20],[58211,20],58542,[58871,20],[58911,20],59142,59147,[59271,20],[59431,20],[59811,6],[59821,3],59825,59828,[60191,20],[60311,18]],"Betse":[[43815,3],43821,[43823,2],43826,43828,44371,[44374,2],44377,[44380,2],[44385,6],[44651,20],[44691,20],[44951,20],[44991,20],[45051,40],[45211,20],[45571,20],[45631,20],[45711,40],[45831,20],[45891,40],[46011,20],[46451,100],[46591,80],[46691,40],[46751,211]],"Wuese":[[46962,353]],"Ashangwa":[[47315,136],[47471,20],[47511,60],[47631,20],[47671,20],[47731,20],[47771,41],47813,47815,[47819,2],47823,[47825,3],[47830,161],[48011,26]],"Lobi":[[48037,292]],"Uduo":[[60329,2],[60451,20],[60951,20],[61011,80],[61111,20],[61151,60],[61271,40],[61331,20],[61371,80],[61471,20],[61511,60],[61651,140],[61831,100],61951,[61954,3],61958,[61960,2],61963,61966,[61970,21],[62011,60],[62091,280],[62391,40],[62451,20],[62551,20],[62751,219]],"Assakio":[[48329,542],[48891,40],49193,[49571,20],[49651,16]],"Orakamu":[[49667,4],[50051,40],[50171,20],[50251,20],[50291,20],[50331,4],[50337,2],50341,[50344,2],[50347,3],[50351,20],[50391,20],[50471,40],[50531,20],[50611,20],[50671,40],[50951,20],[51031,20],[51091,20],[51131,40],[51191,80],[51291,20],[51371,20],[51411,40],[51471,20],[51951,120],[52091,305]],"Azara Maisamri":[[52396,55],[52951,40],[53011,440],[53491,40],[53631,40],[53791,20],[54051,20],[54091,80],[54291,20],[54331,3]],"Utonkon":[[54334,17],[54431,20],[54471,40],[54551,40],[54671,20],[54751,20],[54931,40],[55011,80],[55111,40],[55271,20],[55431,40],[55511,40],[55611,40],[55671,20],55736,[55791,20],[55871,40],[55931,20],[55971,20],[56191,20],[56251,20],[56272,2],[56276,3],[56283,2],[56286,2],[56290,143]]};
+
+    const SITE_META = {
+      "Saminaka":       { state: "Niger",    lga: "Lapai",     color: "var(--chart-1,#2563eb)" },
+      "Adabu":          { state: "Nasarawa", lga: "Obi",       color: "var(--chart-2,#16a34a)" },
+      "Betse":          { state: "Benue",    lga: "Vandeikya", color: "var(--chart-3,#d97706)" },
+      "Wuese":          { state: "Benue",    lga: "Konshisha", color: "var(--chart-4,#9333ea)" },
+      "Ashangwa":       { state: "Nasarawa", lga: "Lafia",     color: "var(--chart-5,#dc2626)" },
+      "Lobi":           { state: "Benue",    lga: "Kwande",    color: "var(--chart-6,#0891b2)" },
+      "Uduo":           { state: "Benue",    lga: "Vandeikya", color: "var(--chart-1,#2563eb)" },
+      "Assakio":        { state: "Nasarawa", lga: "Lafia",     color: "var(--chart-2,#16a34a)" },
+      "Orakamu":        { state: "Benue",    lga: "Ogbadibo",  color: "var(--chart-3,#d97706)" },
+      "Azara Maisamri": { state: "Nasarawa", lga: "Awe",       color: "var(--chart-4,#9333ea)" },
+      "Utonkon":        { state: "Benue",    lga: "Ado",       color: "var(--chart-5,#dc2626)" }
+    };
+
+    function luhnDigit(p10) {
+      let tot = 0;
+      for (let i = 0; i < p10.length; i++) {
+        let d = p10.charCodeAt(p10.length - 1 - i) - 48;
+        if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; }
+        tot += d;
+      }
+      return String((10 - (tot % 10)) % 10);
+    }
+
+    // Expand all 7,104 real serials into memory (< 3ms)
+    const ALL_METERS = [];
+    const SITE_COUNTS = {};
+    const SITE_RANGES = {};
+
+    for (const [site, runs] of Object.entries(P2_RUNS)) {
+      let first = null, last = null, count = 0;
+      for (const item of runs) {
+        const start = Array.isArray(item) ? item[0] : item;
+        const len = Array.isArray(item) ? item[1] : 1;
+        for (let i = 0; i < len; i++) {
+          const p10 = "58105" + String(start + i).padStart(5, "0");
+          const serial = p10 + luhnDigit(p10);
+          ALL_METERS.push({ serial, site });
+          if (!first) first = serial;
+          last = serial;
+          count++;
+        }
+      }
+      SITE_COUNTS[site] = count;
+      SITE_RANGES[site] = `${first} – ${last}`;
+    }
+
+    document.getElementById("totalCountBadge").textContent = `${ALL_METERS.length.toLocaleString()} meters`;
+
+    // Populate Sites Panel
+    const sitesGrid = document.getElementById("sitesGrid");
+    for (const [site, count] of Object.entries(SITE_COUNTS)) {
+      const meta = SITE_META[site];
+      const div = document.createElement("div");
+      div.className = "p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2";
+      div.innerHTML = `
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${meta.color}"></span>
+            <span class="font-semibold text-xs truncate">${site}</span>
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)] font-mono mt-0.5 truncate">${SITE_RANGES[site]}</div>
+        </div>
+        <span class="shrink-0 text-xs font-mono font-semibold px-2 py-0.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">${count.toLocaleString()}</span>
+      `;
+      sitesGrid.appendChild(div);
+    }
+
+    const input = document.getElementById("meterInput");
+    const clearBtn = document.getElementById("clearBtn");
+    const resultsArea = document.getElementById("resultsArea");
+    const recentSection = document.getElementById("recentSection");
+    const recentList = document.getElementById("recentList");
+    const sitesPanel = document.getElementById("sitesPanel");
+    const toggleSitesBtn = document.getElementById("toggleSitesBtn");
+    const scanBtn = document.getElementById("scanBtn");
+    const scannerHint = document.getElementById("scannerHint");
+    const scannerModal = document.getElementById("scannerModal");
+    const scannerVideo = document.getElementById("scannerVideo");
+    const scannerStatus = document.getElementById("scannerStatus");
+    const closeScannerBtn = document.getElementById("closeScannerBtn");
+    const torchBtn = document.getElementById("torchBtn");
+
+    let recentLookups = [];
+
+    toggleSitesBtn.addEventListener("click", () => {
+      sitesPanel.classList.toggle("hidden");
+    });
+
+    function addRecent(serial, site) {
+      recentLookups = [{ serial, site }, ...recentLookups.filter(r => r.serial !== serial)].slice(0, 6);
+      renderRecent();
+    }
+
+    function renderRecent() {
+      if (!recentLookups.length) {
+        recentSection.classList.add("hidden");
+        return;
+      }
+      recentSection.classList.remove("hidden");
+      recentList.innerHTML = "";
+      for (const item of recentLookups) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs hover:opacity-90 active:scale-95 transition";
+        btn.innerHTML = `<span class="font-mono text-[var(--muted-foreground)]">…${item.serial.slice(-6)}</span><span class="font-semibold">${item.site}</span>`;
+        btn.addEventListener("click", () => {
+          input.value = item.serial;
+          runSearch(item.serial);
+        });
+        recentList.appendChild(btn);
+      }
+    }
+
+    document.getElementById("clearRecentBtn").addEventListener("click", () => {
+      recentLookups = [];
+      renderRecent();
+    });
+
+    function highlightSerial(serial, query) {
+      if (!query) return serial;
+      if (serial.endsWith(query)) {
+        const head = serial.slice(0, serial.length - query.length);
+        return `<span class="text-[var(--muted-foreground)]">${head}</span><span class="font-bold text-[var(--foreground)] underline decoration-[var(--primary)] decoration-2 underline-offset-2">${query}</span>`;
+      }
+      const idx = serial.indexOf(query);
+      if (idx === -1) return serial;
+      return `<span class="text-[var(--muted-foreground)]">${serial.slice(0, idx)}</span><span class="font-bold text-[var(--foreground)]">${query}</span><span class="text-[var(--muted-foreground)]">${serial.slice(idx + query.length)}</span>`;
+    }
+
+    function copyText(text, btn) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      const orig = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = orig; }, 1200);
+    }
+
+    function runSearch(rawVal, fromScan = false) {
+      let q = rawVal.replace(/\D/g, "");
+      // Handle barcodes or manual entries with preceding zero(s), e.g. 058105469611 -> 58105469611,
+      // while preserving leading zeros on short 4/6-digit suffix queries like 0360.
+      if (q.length > 11 && q.startsWith("0")) {
+        q = q.replace(/^0+/, "");
+      }
+      const qNoLeadingZero = q.replace(/^0+/, "");
+      clearBtn.classList.toggle("hidden", !rawVal.length);
+
+      if (!q.length) {
+        resultsArea.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-2xl border border-dashed border-[var(--border,#cbd5e1)] text-xs text-[var(--muted-foreground,#64748b)]">
+            Type the <strong>last 4 or 6 digits</strong> of any Phase 2 meter or tap <strong>Scan</strong> to see its assigned site.
+          </div>`;
+        return;
+      }
+
+      if (q.length < 4) {
+        resultsArea.innerHTML = `
+          <div class="text-center py-6 px-4 rounded-2xl bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] text-xs text-[var(--muted-foreground,#64748b)]">
+            Enter at least <strong>4 digits</strong> to search (${4 - q.length} more needed)…
+          </div>`;
+        return;
+      }
+
+      // Match exact full serial first (with or without leading zero), then endsWith (last 4/6 digits), then substring
+      let matchQuery = q;
+      let matches = ALL_METERS.filter(m => m.serial === q);
+      if (!matches.length && qNoLeadingZero && qNoLeadingZero !== q && qNoLeadingZero.length >= 4) {
+        matches = ALL_METERS.filter(m => m.serial === qNoLeadingZero);
+        if (matches.length) matchQuery = qNoLeadingZero;
+      }
+      if (!matches.length) matches = ALL_METERS.filter(m => m.serial.endsWith(q));
+      if (!matches.length && qNoLeadingZero && qNoLeadingZero !== q && qNoLeadingZero.length >= 4) {
+        matches = ALL_METERS.filter(m => m.serial.endsWith(qNoLeadingZero));
+        if (matches.length) matchQuery = qNoLeadingZero;
+      }
+      if (!matches.length) matches = ALL_METERS.filter(m => m.serial.includes(q));
+      if (!matches.length && qNoLeadingZero && qNoLeadingZero !== q && qNoLeadingZero.length >= 4) {
+        matches = ALL_METERS.filter(m => m.serial.includes(qNoLeadingZero));
+        if (matches.length) matchQuery = qNoLeadingZero;
+      }
+      q = matchQuery;
+
+      if (!matches.length) {
+        resultsArea.innerHTML = `
+          <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--error)] text-center space-y-1.5">
+            <div class="text-sm font-bold text-[var(--error)]">Not in Phase 2 Allocation</div>
+            <div class="text-xs text-[var(--muted-foreground)]">
+              No Phase 2 meter matches <span class="font-mono font-semibold text-[var(--foreground)]">${q}</span>.<br/>
+              It may belong to Phase 1, Kafin-Koro, or Unassigned spare stock.
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (matches.length === 1) {
+        const m = matches[0];
+        const meta = SITE_META[m.site];
+        addRecent(m.serial, m.site);
+        resultsArea.innerHTML = `
+          <div class="p-3.5 rounded-2xl bg-[var(--card,#ffffff)] border-2 border-[var(--primary,#1d4ed8)] shadow-sm space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground,#64748b)]">Assigned Site</div>
+                <div class="text-2xl font-extrabold tracking-tight leading-tight mt-0.5 flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background:${meta.color}"></span>
+                  <span class="truncate">${m.site}</span>
+                </div>
+                <div class="text-xs text-[var(--muted-foreground,#64748b)] mt-0.5">${meta.lga} LGA, ${meta.state} State</div>
+              </div>
+              <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)]">
+                Phase 2
+              </span>
+            </div>
+            <div class="pt-2 border-t border-[var(--border,#e2e8f0)] flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs text-[var(--muted-foreground,#64748b)]">Meter Serial</div>
+                <div class="text-sm sm:text-base font-mono tracking-wider">${highlightSerial(m.serial, q)}</div>
+              </div>
+              <button type="button" data-copy="${m.serial}"
+                class="copy-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)] active:scale-95 transition">
+                Copy
+              </button>
+            </div>
+          </div>`;
+      } else {
+        const shown = matches.slice(0, 20);
+        const cards = shown.map(m => {
+          const meta = SITE_META[m.site];
+          return `
+            <div class="p-2.5 rounded-xl bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${meta.color}"></span>
+                  <span class="text-sm font-bold truncate">${m.site}</span>
+                  <span class="text-xs text-[var(--muted-foreground,#64748b)]">(${meta.state})</span>
+                </div>
+                <div class="text-xs font-mono tracking-wider mt-0.5">${highlightSerial(m.serial, q)}</div>
+              </div>
+              <button type="button" data-copy="${m.serial}"
+                class="copy-btn shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)]">
+                Copy
+              </button>
+            </div>`;
+        }).join("");
+        resultsArea.innerHTML = `
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground,#64748b)] px-1">
+            <span><strong>${matches.length}</strong> matches for <span class="font-mono">${q}</span></span>
+            <span>Enter 6 digits to narrow down</span>
+          </div>
+          <div class="space-y-1.5">${cards}</div>
+          ${matches.length > 20 ? `<div class="text-center text-xs text-[var(--muted-foreground,#64748b)]">Showing first 20 of ${matches.length} matches</div>` : ""}`;
+      }
+
+      resultsArea.querySelectorAll(".copy-btn").forEach(btn => {
+        btn.addEventListener("click", () => copyText(btn.dataset.copy, btn));
+      });
+
+      if (fromScan && navigator.vibrate) {
+        navigator.vibrate(matches.length ? [60, 40, 60] : 150);
+      }
+    }
+
+    input.addEventListener("input", e => runSearch(e.target.value));
+    clearBtn.addEventListener("click", () => {
+      input.value = "";
+      runSearch("");
+      input.focus();
+    });
+
+    // Camera Barcode Scanner (Native BarcodeDetector API)
+    let mediaStream = null;
+    let scanLoopId = null;
+    let torchOn = false;
+
+    function stopScanner() {
+      if (window._activeZxingReader) { try { window._activeZxingReader.reset(); } catch {} window._activeZxingReader = null; }
+      if (scanLoopId) { cancelAnimationFrame(scanLoopId); scanLoopId = null; }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      scannerVideo.srcObject = null;
+      torchOn = false;
+      torchBtn.classList.add("hidden");
+      scannerModal.classList.add("hidden");
+    }
+
+    closeScannerBtn.addEventListener("click", stopScanner);
+
+    scanBtn.addEventListener("click", async () => {
+      scannerHint.classList.add("hidden");
+
+      if (!("BarcodeDetector" in window)) {
+        if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+          try {
+            scannerModal.classList.remove("hidden");
+            scannerStatus.textContent = "Point camera at the 11-digit meter barcode…";
+            const reader = new window.ZXing.BrowserMultiFormatReader();
+            window._activeZxingReader = reader;
+            await reader.decodeFromConstraints(
+              { video: { facingMode: { ideal: "environment" } } },
+              scannerVideo,
+              (result) => {
+                if (result) {
+                  const digits = (result.getText() || "").replace(/\D/g, "");
+                  if (digits.length >= 4) {
+                    reader.reset();
+                    window._activeZxingReader = null;
+                    stopScanner();
+                    input.value = digits;
+                    runSearch(digits, true);
+                  }
+                }
+              }
+            );
+            return;
+          } catch (err) {
+            if (window._activeZxingReader) { window._activeZxingReader.reset(); window._activeZxingReader = null; }
+            stopScanner();
+            scannerHint.textContent = "Could not open camera (" + (err.message || "permission denied") + "). Please allow camera permission in browser settings.";
+            scannerHint.classList.remove("hidden");
+            input.focus();
+            return;
+          }
+        }
+        scannerHint.textContent = "Live camera barcode scanning is unavailable on this browser. Type the last 4 or 6 digits above.";
+        scannerHint.classList.remove("hidden");
+        input.focus();
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        scannerHint.textContent = "Camera access is unavailable in this embedded view. Type the last 4 or 6 digits above.";
+        scannerHint.classList.remove("hidden");
+        input.focus();
+        return;
+      }
+
+      try {
+        const detector = new BarcodeDetector({
+          formats: ["code_128", "code_39", "ean_13", "itf", "codabar", "qr_code"]
+        });
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        scannerVideo.srcObject = mediaStream;
+        scannerModal.classList.remove("hidden");
+        scannerStatus.textContent = "Point camera at the 11-digit meter barcode…";
+
+        const track = mediaStream.getVideoTracks()[0];
+        if (track && track.getCapabilities && track.getCapabilities().torch) {
+          torchBtn.classList.remove("hidden");
+          torchBtn.onclick = async () => {
+            torchOn = !torchOn;
+            try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch {}
+            torchBtn.textContent = torchOn ? "Flash On" : "Flash";
+          };
+        }
+
+        const detectFrame = async () => {
+          if (!mediaStream) return;
+          try {
+            if (scannerVideo.readyState >= 2) {
+              const codes = await detector.detect(scannerVideo);
+              for (const c of codes) {
+                const digits = (c.rawValue || "").replace(/\D/g, "");
+                if (digits.length >= 4) {
+                  stopScanner();
+                  input.value = digits;
+                  runSearch(digits, true);
+                  return;
+                }
+              }
+            }
+          } catch {}
+          scanLoopId = requestAnimationFrame(detectFrame);
+        };
+        scanLoopId = requestAnimationFrame(detectFrame);
+      } catch (err) {
+        stopScanner();
+        scannerHint.textContent = "Could not open camera (" + (err.message || "permission denied") + "). Type the last 4 or 6 digits above.";
+        scannerHint.classList.remove("hidden");
+        input.focus();
+      }
+    });
+
+    // Initial empty state
+    runSearch("");
+  </script>
+</body>
+</html>
