@@ -9,7 +9,7 @@
   <style>
     @keyframes scanline {
       0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(156px); }
+      50% { transform: translateY(108px); }
     }
     .scan-line { animation: scanline 2s ease-in-out infinite; }
     input::-webkit-outer-spin-button,
@@ -92,30 +92,36 @@
   </div>
 
   <!-- Camera Barcode Scanner Modal -->
-  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4">
-    <div class="w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xl">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-3">
+    <div class="w-full max-w-md bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] rounded-2xl overflow-hidden shadow-xl">
+      <div class="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border,#e2e8f0)]">
         <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse"></span>
-          <span class="text-sm font-semibold">Align Meter Barcode</span>
+          <span class="w-2 h-2 rounded-full bg-[var(--success,#16a34a)] animate-pulse"></span>
+          <span class="text-sm font-semibold">Scan Meter Barcode</span>
         </div>
-        <button id="closeScannerBtn" type="button" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+        <button id="closeScannerBtn" type="button" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)]">
           Cancel
         </button>
       </div>
-      <div class="relative bg-black aspect-[4/3] w-full overflow-hidden">
+      <div id="scannerViewport" class="relative bg-black aspect-[4/3] w-full overflow-hidden">
         <video id="scannerVideo" class="w-full h-full object-cover" autoplay playsinline muted></video>
+        <!-- Dimmed mask with wide 1D barcode window -->
         <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div class="w-4/5 h-44 border-2 border-[var(--primary)] rounded-xl relative overflow-hidden">
-            <div class="scan-line w-full h-0.5 bg-[var(--primary)] shadow-[0_0_8px_var(--primary)]"></div>
+          <div class="w-[88%] h-28 border-2 border-[var(--primary,#2563eb)] rounded-xl relative overflow-hidden shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
+            <div class="scan-line w-full h-0.5 bg-[var(--primary,#3b82f6)] shadow-[0_0_8px_#3b82f6]"></div>
           </div>
         </div>
       </div>
-      <div class="px-4 py-3 flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
-        <span id="scannerStatus">Point camera at the 11-digit meter barcode…</span>
-        <button id="torchBtn" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--foreground)]">
-          Flash
-        </button>
+      <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground,#64748b)]">
+        <span id="scannerStatus" class="truncate">Hold 15–20 cm from barcode…</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="zoomBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--border,#cbd5e1)] text-[var(--foreground,#0f172a)] font-mono">
+            2×
+          </button>
+          <button id="torchBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--border,#cbd5e1)] text-[var(--foreground,#0f172a)]">
+            Flash
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -344,10 +350,16 @@
                 <div class="text-xs text-[var(--muted-foreground,#64748b)]">Meter Serial</div>
                 <div class="text-sm sm:text-base font-mono tracking-wider">${highlightSerial(m.serial, q)}</div>
               </div>
-              <button type="button" data-copy="${m.serial}"
-                class="copy-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)] active:scale-95 transition">
-                Copy
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-copy="${m.serial}"
+                  class="copy-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)] active:scale-95 transition">
+                  Copy
+                </button>
+                <button type="button"
+                  class="scan-next-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)] active:scale-95 transition">
+                  Scan Next
+                </button>
+              </div>
             </div>
           </div>`;
       } else {
@@ -382,10 +394,32 @@
       resultsArea.querySelectorAll(".copy-btn").forEach(btn => {
         btn.addEventListener("click", () => copyText(btn.dataset.copy, btn));
       });
+      resultsArea.querySelectorAll(".scan-next-btn").forEach(btn => {
+        btn.addEventListener("click", () => openScanner());
+      });
 
-      if (fromScan && navigator.vibrate) {
-        navigator.vibrate(matches.length ? [60, 40, 60] : 150);
+      if (fromScan) {
+        // Clear search field immediately so the next scan or manual entry starts clean
+        input.value = "";
+        clearBtn.classList.add("hidden");
+        if (navigator.vibrate) navigator.vibrate(matches.length ? [60, 40, 60] : 150);
+        playBeep(matches.length > 0);
       }
+    }
+
+    function playBeep(ok) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = ok ? 1040 : 420;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, ok ? 110 : 180);
+      } catch {}
     }
 
     input.addEventListener("input", e => runSearch(e.target.value));
@@ -395,89 +429,111 @@
       input.focus();
     });
 
-    // Camera Barcode Scanner (Native BarcodeDetector API)
+    // Enhanced 1D Camera Barcode Scanner (1080p + continuous autofocus + 2x zoom + cropped high-contrast pass + ZXing fallback)
+    const zoomBtn = document.getElementById("zoomBtn");
     let mediaStream = null;
-    let scanLoopId = null;
+    let scanTimerId = null;
     let torchOn = false;
+    let currentZoom = 1;
+    let scanCanvas = document.createElement("canvas");
+    let scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
 
     function stopScanner() {
       if (window._activeZxingReader) { try { window._activeZxingReader.reset(); } catch {} window._activeZxingReader = null; }
-      if (scanLoopId) { cancelAnimationFrame(scanLoopId); scanLoopId = null; }
+      if (scanTimerId) { clearTimeout(scanTimerId); scanTimerId = null; }
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
         mediaStream = null;
       }
       scannerVideo.srcObject = null;
       torchOn = false;
+      currentZoom = 1;
       torchBtn.classList.add("hidden");
+      zoomBtn.classList.add("hidden");
       scannerModal.classList.add("hidden");
+    }
+
+    function onBarcodeDetected(rawText) {
+      const digits = (rawText || "").replace(/\D/g, "");
+      // STRON meter barcodes are 10-13 digits (11-digit serial or 12-digit with leading 0)
+      if (digits.length >= 8 && digits.length <= 14) {
+        stopScanner();
+        runSearch(digits, true);
+        return true;
+      }
+      return false;
+    }
+
+    function drawCroppedStrip(boostContrast) {
+      const vw = scannerVideo.videoWidth;
+      const vh = scannerVideo.videoHeight;
+      if (!vw || !vh) return false;
+      // Crop center 90% width x 40% height where the 1D barcode sits
+      const sx = Math.floor(vw * 0.05);
+      const sy = Math.floor(vh * 0.30);
+      const sw = Math.floor(vw * 0.90);
+      const sh = Math.floor(vh * 0.40);
+      const scale = Math.min(1, 1280 / sw);
+      scanCanvas.width = Math.floor(sw * scale);
+      scanCanvas.height = Math.floor(sh * scale);
+      scanCtx.filter = boostContrast ? "grayscale(1) contrast(1.65) brightness(1.05)" : "none";
+      scanCtx.drawImage(scannerVideo, sx, sy, sw, sh, 0, 0, scanCanvas.width, scanCanvas.height);
+      scanCtx.filter = "none";
+      return true;
     }
 
     closeScannerBtn.addEventListener("click", stopScanner);
 
-    scanBtn.addEventListener("click", async () => {
+    async function openScanner() {
       scannerHint.classList.add("hidden");
 
-      if (!("BarcodeDetector" in window)) {
-        if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
-          try {
-            scannerModal.classList.remove("hidden");
-            scannerStatus.textContent = "Point camera at the 11-digit meter barcode…";
-            const reader = new window.ZXing.BrowserMultiFormatReader();
-            window._activeZxingReader = reader;
-            await reader.decodeFromConstraints(
-              { video: { facingMode: { ideal: "environment" } } },
-              scannerVideo,
-              (result) => {
-                if (result) {
-                  const digits = (result.getText() || "").replace(/\D/g, "");
-                  if (digits.length >= 4) {
-                    reader.reset();
-                    window._activeZxingReader = null;
-                    stopScanner();
-                    input.value = digits;
-                    runSearch(digits, true);
-                  }
-                }
-              }
-            );
-            return;
-          } catch (err) {
-            if (window._activeZxingReader) { window._activeZxingReader.reset(); window._activeZxingReader = null; }
-            stopScanner();
-            scannerHint.textContent = "Could not open camera (" + (err.message || "permission denied") + "). Please allow camera permission in browser settings.";
-            scannerHint.classList.remove("hidden");
-            input.focus();
-            return;
-          }
-        }
-        scannerHint.textContent = "Live camera barcode scanning is unavailable on this browser. Type the last 4 or 6 digits above.";
-        scannerHint.classList.remove("hidden");
-        input.focus();
-        return;
-      }
-
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        scannerHint.textContent = "Camera access is unavailable in this embedded view. Type the last 4 or 6 digits above.";
+        scannerHint.textContent = "Camera access requires opening this page over HTTPS. Type the last 4 or 6 digits above.";
         scannerHint.classList.remove("hidden");
         input.focus();
         return;
       }
 
       try {
-        const detector = new BarcodeDetector({
-          formats: ["code_128", "code_39", "ean_13", "itf", "codabar", "qr_code"]
-        });
+        // Request 1080p rear camera for crisp 1D barcode bars
         mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            focusMode: { ideal: "continuous" }
+          },
           audio: false
         });
         scannerVideo.srcObject = mediaStream;
+        await scannerVideo.play();
         scannerModal.classList.remove("hidden");
-        scannerStatus.textContent = "Point camera at the 11-digit meter barcode…";
+        scannerStatus.textContent = "Hold 15–20 cm from barcode…";
 
         const track = mediaStream.getVideoTracks()[0];
-        if (track && track.getCapabilities && track.getCapabilities().torch) {
+        const caps = (track && track.getCapabilities) ? track.getCapabilities() : {};
+
+        // Enable continuous autofocus if supported
+        if (caps.focusMode && caps.focusMode.includes("continuous")) {
+          try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
+        }
+
+        // Auto-apply gentle 1.8x-2x zoom so small 1D barcodes fill the frame at sharp focus distance
+        if (caps.zoom && caps.zoom.max >= 1.5) {
+          const minZ = caps.zoom.min || 1;
+          const maxZ = Math.min(caps.zoom.max, 3.0);
+          currentZoom = Math.min(2.0, maxZ);
+          try { await track.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch { currentZoom = minZ; }
+          zoomBtn.textContent = currentZoom.toFixed(1).replace(".0", "") + "×";
+          zoomBtn.classList.remove("hidden");
+          zoomBtn.onclick = async () => {
+            currentZoom = currentZoom >= 1.8 ? minZ : Math.min(2.0, maxZ);
+            try { await track.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch {}
+            zoomBtn.textContent = currentZoom.toFixed(1).replace(".0", "") + "×";
+          };
+        }
+
+        if (caps.torch) {
           torchBtn.classList.remove("hidden");
           torchBtn.onclick = async () => {
             torchOn = !torchOn;
@@ -486,32 +542,86 @@
           };
         }
 
-        const detectFrame = async () => {
+        // Prepare native BarcodeDetector (fastest) + optional ZXing fallback (iOS Safari / tough glare)
+        let detector = null;
+        if ("BarcodeDetector" in window) {
+          try {
+            detector = new BarcodeDetector({
+              formats: ["code_128", "code_39", "ean_13", "ean_8", "itf", "codabar", "upc_a", "qr_code"]
+            });
+          } catch {
+            detector = new BarcodeDetector();
+          }
+        }
+
+        let zxingReader = null;
+        if (window.ZXing && window.ZXing.MultiFormatReader) {
+          try {
+            const hints = new Map();
+            hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+            hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+              window.ZXing.BarcodeFormat.CODE_128,
+              window.ZXing.BarcodeFormat.CODE_39,
+              window.ZXing.BarcodeFormat.ITF,
+              window.ZXing.BarcodeFormat.EAN_13,
+              window.ZXing.BarcodeFormat.CODABAR,
+              window.ZXing.BarcodeFormat.QR_CODE
+            ]);
+            zxingReader = new window.ZXing.MultiFormatReader();
+            zxingReader.setHints(hints);
+          } catch {}
+        }
+
+        if (!detector && !zxingReader) {
+          stopScanner();
+          scannerHint.textContent = "Barcode scanner library did not load. Type the last 4 or 6 digits above.";
+          scannerHint.classList.remove("hidden");
+          input.focus();
+          return;
+        }
+
+        let tick = 0;
+        const scanTick = async () => {
           if (!mediaStream) return;
+          tick++;
           try {
             if (scannerVideo.readyState >= 2) {
-              const codes = await detector.detect(scannerVideo);
-              for (const c of codes) {
-                const digits = (c.rawValue || "").replace(/\D/g, "");
-                if (digits.length >= 4) {
-                  stopScanner();
-                  input.value = digits;
-                  runSearch(digits, true);
-                  return;
+              // Alternate normal cropped strip & high-contrast grayscale strip for shiny labels
+              const boost = (tick % 2 === 0);
+              if (drawCroppedStrip(boost)) {
+                if (detector) {
+                  // Try cropped strip first (fast & focused), and every 3rd tick also full video
+                  const codes = await detector.detect(tick % 3 === 0 ? scannerVideo : scanCanvas);
+                  for (const c of codes) {
+                    if (onBarcodeDetected(c.rawValue)) return;
+                  }
+                }
+                // Run ZXing TRY_HARDER on every tick when no native detector, or every 2nd tick as boost
+                if (zxingReader && (!detector || tick % 2 === 0)) {
+                  try {
+                    const lum = new window.ZXing.HTMLCanvasElementLuminanceSource(scanCanvas);
+                    const bmp = new window.ZXing.BinaryBitmap(new window.ZXing.HybridBinarizer(lum));
+                    const res = zxingReader.decode(bmp);
+                    if (res && onBarcodeDetected(res.getText())) return;
+                  } catch {}
                 }
               }
             }
           } catch {}
-          scanLoopId = requestAnimationFrame(detectFrame);
+          if (mediaStream) {
+            scanTimerId = setTimeout(scanTick, 120);
+          }
         };
-        scanLoopId = requestAnimationFrame(detectFrame);
+        scanTimerId = setTimeout(scanTick, 180);
       } catch (err) {
         stopScanner();
-        scannerHint.textContent = "Could not open camera (" + (err.message || "permission denied") + "). Type the last 4 or 6 digits above.";
+        scannerHint.textContent = "Could not open camera (" + (err.message || "permission denied") + "). Allow camera access in browser settings or type digits above.";
         scannerHint.classList.remove("hidden");
         input.focus();
       }
-    });
+    }
+
+    scanBtn.addEventListener("click", openScanner);
 
     // Initial empty state
     runSearch("");
