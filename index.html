@@ -435,8 +435,60 @@
       } catch {}
     }
 
-    input.addEventListener("input", e => runSearch(e.target.value));
+    // Handheld USB/Bluetooth barcode scanner (HID keyboard wedge) + manual typing support:
+    // - On Enter/Tab: immediately show result, clear field, keep focus for next scan.
+    // - On complete 11/12-digit meter serial (even without Enter): wait 180ms for final digit,
+    //   then show result, clear field, and keep focus ready for the next scan.
+    // - Safety net: if a rapid second scan ever concatenates (>14 digits), extract the trailing serial.
+    let hidAutoClearTimer = null;
+
+    function commitHandheldScan(rawVal) {
+      if (hidAutoClearTimer) { clearTimeout(hidAutoClearTimer); hidAutoClearTimer = null; }
+      let digits = (rawVal || "").replace(/\D/g, "");
+      if (!digits.length) return;
+      if (digits.length > 14) {
+        // Fallback if two scans concatenated back-to-back: take the latest 12 or 11 digits
+        const tail12 = digits.slice(-12);
+        digits = tail12.startsWith("0") ? tail12.replace(/^0+/, "") : digits.slice(-11);
+      }
+      input.value = "";
+      clearBtn.classList.add("hidden");
+      runSearch(digits, true);
+      input.focus();
+    }
+
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === "Tab") {
+        const digits = input.value.replace(/\D/g, "");
+        if (digits.length >= 4) {
+          e.preventDefault();
+          commitHandheldScan(input.value);
+        }
+      }
+    });
+
+    input.addEventListener("input", e => {
+      if (hidAutoClearTimer) { clearTimeout(hidAutoClearTimer); hidAutoClearTimer = null; }
+      const raw = e.target.value;
+      const digits = raw.replace(/\D/g, "");
+
+      // If a complete 11- or 12-digit meter serial arrived (e.g. handheld scanner without Enter),
+      // show result immediately and auto-clear after 180ms so the next scan starts clean.
+      const isCompleteSerial =
+        (digits.length === 11 && !digits.startsWith("0")) ||
+        (digits.length === 12 && digits.startsWith("0")) ||
+        digits.length >= 13;
+
+      if (isCompleteSerial) {
+        hidAutoClearTimer = setTimeout(() => commitHandheldScan(input.value), 180);
+        return;
+      }
+
+      runSearch(raw);
+    });
+
     clearBtn.addEventListener("click", () => {
+      if (hidAutoClearTimer) { clearTimeout(hidAutoClearTimer); hidAutoClearTimer = null; }
       input.value = "";
       runSearch("");
       input.focus();
