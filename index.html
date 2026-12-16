@@ -27,8 +27,15 @@
         </span>
         <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">STRON Meter Lookup</h1>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="text-xs text-[var(--muted-foreground,#64748b)] font-mono hidden xs:inline" id="totalCountBadge">7,104</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="toggleLogBtn" type="button"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] text-[var(--foreground,#0f172a)] active:scale-95 transition">
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground,#64748b)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
+          </svg>
+          <span>Log</span>
+          <span id="logCountBadge" class="px-1.5 py-0.2 rounded-full text-[11px] font-mono font-bold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)]">0</span>
+        </button>
         <button id="toggleSitesBtn" type="button"
           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] text-[var(--foreground,#0f172a)] active:scale-95 transition">
           <svg class="w-3.5 h-3.5 text-[var(--muted-foreground,#64748b)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -70,6 +77,54 @@
 
     <!-- Results Area (starts ~100px from top — fully visible above phone keypad) -->
     <section id="resultsArea" class="space-y-2" aria-live="polite"></section>
+
+    <!-- Compact Session Bar (visible once >=1 scan is logged) -->
+    <section id="sessionBar" class="hidden bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+      <button id="openLogFromBarBtn" type="button" class="text-left min-w-0 flex-1 truncate">
+        <span class="font-semibold" id="sessionBarSummary">0 scanned</span>
+        <span class="text-[var(--muted-foreground,#64748b)] ml-1">· tap to view</span>
+      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="quickCopyLogBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)] font-semibold active:scale-95 transition">Copy</button>
+        <button id="quickCsvLogBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)] font-semibold active:scale-95 transition">CSV</button>
+      </div>
+    </section>
+
+    <!-- Collapsible Session Scan Log Panel -->
+    <section id="logPanel" class="hidden bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)] rounded-2xl p-3.5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold">Scan Session Log</h2>
+          <p id="logStatsLine" class="text-xs text-[var(--muted-foreground,#64748b)]">No scans recorded yet</p>
+        </div>
+        <button id="clearLogBtn" type="button" class="text-xs font-medium text-[var(--error,#dc2626)] hover:underline">
+          Clear Session
+        </button>
+      </div>
+
+      <!-- Per-site tally pills -->
+      <div id="logSiteSummary" class="flex flex-wrap gap-1.5"></div>
+
+      <!-- Export & Filter controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border,#e2e8f0)]">
+        <select id="logSiteFilter" class="text-xs rounded-lg px-2 py-1.5 bg-[var(--background,#f8fafc)] border border-[var(--border,#cbd5e1)] text-[var(--foreground,#0f172a)]">
+          <option value="ALL">All sites</option>
+        </select>
+        <div class="flex items-center gap-1.5">
+          <button id="copyLogBtn" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--secondary,#e2e8f0)] text-[var(--secondary-foreground,#0f172a)] active:scale-95 transition">
+            Copy Table
+          </button>
+          <button id="exportCsvBtn" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)] active:scale-95 transition">
+            Download CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Scanned rows list -->
+      <div id="logList" class="divide-y divide-[var(--border,#e2e8f0)] max-h-80 overflow-y-auto"></div>
+    </section>
 
     <!-- Recent Lookups -->
     <section id="recentSection" class="hidden space-y-1.5 pt-1">
@@ -177,23 +232,21 @@
       SITE_RANGES[site] = `${first} – ${last}`;
     }
 
-    document.getElementById("totalCountBadge").textContent = `${ALL_METERS.length.toLocaleString()} meters`;
-
     // Populate Sites Panel
     const sitesGrid = document.getElementById("sitesGrid");
     for (const [site, count] of Object.entries(SITE_COUNTS)) {
       const meta = SITE_META[site];
       const div = document.createElement("div");
-      div.className = "p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2";
+      div.className = "p-2.5 rounded-xl bg-[var(--background,#f8fafc)] border border-[var(--border,#cbd5e1)] flex items-center justify-between gap-2";
       div.innerHTML = `
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${meta.color}"></span>
             <span class="font-semibold text-xs truncate">${site}</span>
           </div>
-          <div class="text-xs text-[var(--muted-foreground)] font-mono mt-0.5 truncate">${SITE_RANGES[site]}</div>
+          <div class="text-xs text-[var(--muted-foreground,#64748b)] font-mono mt-0.5 truncate">${SITE_RANGES[site]}</div>
         </div>
-        <span class="shrink-0 text-xs font-mono font-semibold px-2 py-0.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">${count.toLocaleString()}</span>
+        <span class="shrink-0 text-xs font-mono font-semibold px-2 py-0.5 rounded-lg bg-[var(--card,#ffffff)] border border-[var(--border,#cbd5e1)]">${count.toLocaleString()}</span>
       `;
       sitesGrid.appendChild(div);
     }
@@ -205,6 +258,21 @@
     const recentList = document.getElementById("recentList");
     const sitesPanel = document.getElementById("sitesPanel");
     const toggleSitesBtn = document.getElementById("toggleSitesBtn");
+    const toggleLogBtn = document.getElementById("toggleLogBtn");
+    const logCountBadge = document.getElementById("logCountBadge");
+    const sessionBar = document.getElementById("sessionBar");
+    const sessionBarSummary = document.getElementById("sessionBarSummary");
+    const openLogFromBarBtn = document.getElementById("openLogFromBarBtn");
+    const quickCopyLogBtn = document.getElementById("quickCopyLogBtn");
+    const quickCsvLogBtn = document.getElementById("quickCsvLogBtn");
+    const logPanel = document.getElementById("logPanel");
+    const logStatsLine = document.getElementById("logStatsLine");
+    const logSiteSummary = document.getElementById("logSiteSummary");
+    const logSiteFilter = document.getElementById("logSiteFilter");
+    const logList = document.getElementById("logList");
+    const copyLogBtn = document.getElementById("copyLogBtn");
+    const exportCsvBtn = document.getElementById("exportCsvBtn");
+    const clearLogBtn = document.getElementById("clearLogBtn");
     const scanBtn = document.getElementById("scanBtn");
     const scannerHint = document.getElementById("scannerHint");
     const scannerModal = document.getElementById("scannerModal");
@@ -215,8 +283,204 @@
 
     let recentLookups = [];
 
+    // Persistent Scan Session Log (localStorage)
+    const LOG_STORAGE_KEY = "p2_scan_session_v1";
+    let scanLog = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || "[]");
+      if (Array.isArray(saved)) scanLog = saved;
+    } catch {}
+
+    function saveScanLog() {
+      try { localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(scanLog)); } catch {}
+    }
+
+    function formatLocalTimestamp(d = new Date()) {
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function recordScan(serial, site, state = "", lga = "") {
+      const isNotFound = site === "Not in Phase 2";
+      const alreadyScanned = scanLog.some(item => item.serial === serial);
+      const status = isNotFound ? "Not in Phase 2" : (alreadyScanned ? "Duplicate" : "Phase 2");
+      scanLog.unshift({
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        ts: formatLocalTimestamp(),
+        serial,
+        site,
+        state,
+        lga,
+        status
+      });
+      saveScanLog();
+      renderScanLog();
+      return status;
+    }
+
+    function getFilteredLog() {
+      const f = logSiteFilter.value || "ALL";
+      return f === "ALL" ? scanLog : scanLog.filter(r => r.site === f);
+    }
+
+    function buildDelimitedExport(rows, sep) {
+      const header = ["Timestamp", "Meter Serial", "Allocated Site", "State", "LGA", "Status"];
+      const esc = v => {
+        const s = String(v ?? "");
+        return sep === "," && /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      // Export oldest-first (chronological)
+      const lines = [header.join(sep)];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const r = rows[i];
+        lines.push([r.ts, r.serial, r.site, r.state, r.lga, r.status].map(esc).join(sep));
+      }
+      return lines.join("\n");
+    }
+
+    function copySessionTable(btn) {
+      const rows = getFilteredLog();
+      if (!rows.length) return;
+      const tsv = buildDelimitedExport(rows, "\t");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tsv).catch(() => fallbackCopy(tsv));
+      } else {
+        fallbackCopy(tsv);
+      }
+      const orig = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch {}
+      document.body.removeChild(ta);
+    }
+
+    function downloadSessionCsv() {
+      const rows = getFilteredLog();
+      if (!rows.length) return;
+      const csv = buildDelimitedExport(rows, ",");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const now = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+      a.href = url;
+      a.download = `phase2_scans_${stamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function renderScanLog() {
+      const total = scanLog.length;
+      const uniqueMatched = new Set(scanLog.filter(r => r.site !== "Not in Phase 2").map(r => r.serial)).size;
+      const dupCount = scanLog.filter(r => r.status === "Duplicate").length;
+      const notFoundCount = scanLog.filter(r => r.site === "Not in Phase 2").length;
+
+      logCountBadge.textContent = String(total);
+      sessionBar.classList.toggle("hidden", total === 0);
+
+      if (!total) {
+        logStatsLine.textContent = "No scans recorded yet";
+        logSiteSummary.innerHTML = "";
+        logList.innerHTML = `<div class="py-4 text-center text-xs text-[var(--muted-foreground,#64748b)]">Scanned meters will appear here with timestamps.</div>`;
+        return;
+      }
+
+      sessionBarSummary.textContent = `${total} scanned (${uniqueMatched} unique)`;
+      logStatsLine.textContent = `${total} total · ${uniqueMatched} unique Phase 2` +
+        (dupCount ? ` · ${dupCount} dup` : "") +
+        (notFoundCount ? ` · ${notFoundCount} not found` : "");
+
+      // Site tallies (unique matched meters per site, plus Not in Phase 2)
+      const tally = {};
+      const seenPerSite = {};
+      for (const r of scanLog) {
+        if (!seenPerSite[r.site]) seenPerSite[r.site] = new Set();
+        seenPerSite[r.site].add(r.serial);
+      }
+      for (const [site, set] of Object.entries(seenPerSite)) {
+        tally[site] = set.size;
+      }
+
+      const prevFilter = logSiteFilter.value || "ALL";
+      const siteNames = Object.keys(tally).sort();
+      logSiteFilter.innerHTML = `<option value="ALL">All sites (${total})</option>` +
+        siteNames.map(s => `<option value="${s}" ${s === prevFilter ? "selected" : ""}>${s} (${tally[s]})</option>`).join("");
+      if (!siteNames.includes(prevFilter)) logSiteFilter.value = "ALL";
+
+      logSiteSummary.innerHTML = siteNames.map(s => {
+        const meta = SITE_META[s];
+        const dot = meta ? `<span class="w-2 h-2 rounded-full shrink-0" style="background:${meta.color}"></span>`
+                         : `<span class="w-2 h-2 rounded-full shrink-0 bg-[var(--error,#dc2626)]"></span>`;
+        return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs bg-[var(--background,#f8fafc)] border border-[var(--border,#cbd5e1)]">${dot}<span class="font-medium">${s}</span><span class="font-mono font-bold">${tally[s]}</span></span>`;
+      }).join("");
+
+      const filtered = getFilteredLog();
+      logList.innerHTML = filtered.map(r => {
+        const meta = SITE_META[r.site];
+        const badgeCls = r.status === "Not in Phase 2"
+          ? "bg-red-100 text-red-700"
+          : (r.status === "Duplicate" ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800");
+        const dot = meta ? `<span class="w-2 h-2 rounded-full shrink-0" style="background:${meta.color}"></span>`
+                         : `<span class="w-2 h-2 rounded-full shrink-0 bg-[var(--error,#dc2626)]"></span>`;
+        return `
+          <div class="py-2 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                ${dot}
+                <span class="font-bold truncate">${r.site}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold ${badgeCls}">${r.status}</span>
+              </div>
+              <div class="font-mono text-[var(--foreground,#0f172a)] mt-0.5">${r.serial} <span class="text-[var(--muted-foreground,#64748b)]">· ${r.ts.slice(11)}</span></div>
+            </div>
+            <button type="button" data-del="${r.id}" aria-label="Remove entry"
+              class="del-log-btn shrink-0 p-1 rounded text-[var(--muted-foreground,#64748b)] hover:text-[var(--error,#dc2626)]">✕</button>
+          </div>`;
+      }).join("");
+
+      logList.querySelectorAll(".del-log-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          scanLog = scanLog.filter(item => item.id !== btn.dataset.del);
+          saveScanLog();
+          renderScanLog();
+        });
+      });
+    }
+
     toggleSitesBtn.addEventListener("click", () => {
       sitesPanel.classList.toggle("hidden");
+      if (!sitesPanel.classList.contains("hidden")) logPanel.classList.add("hidden");
+    });
+
+    function toggleLogPanel() {
+      logPanel.classList.toggle("hidden");
+      if (!logPanel.classList.contains("hidden")) sitesPanel.classList.add("hidden");
+    }
+    toggleLogBtn.addEventListener("click", toggleLogPanel);
+    openLogFromBarBtn.addEventListener("click", toggleLogPanel);
+    logSiteFilter.addEventListener("change", renderScanLog);
+    copyLogBtn.addEventListener("click", () => copySessionTable(copyLogBtn));
+    quickCopyLogBtn.addEventListener("click", () => copySessionTable(quickCopyLogBtn));
+    exportCsvBtn.addEventListener("click", downloadSessionCsv);
+    quickCsvLogBtn.addEventListener("click", downloadSessionCsv);
+    clearLogBtn.addEventListener("click", () => {
+      if (!scanLog.length) return;
+      if (confirm(`Clear all ${scanLog.length} recorded scans from this session?`)) {
+        scanLog = [];
+        saveScanLog();
+        renderScanLog();
+      }
     });
 
     function addRecent(serial, site) {
@@ -315,6 +579,9 @@
       q = matchQuery;
 
       if (!matches.length) {
+        if (fromScan) {
+          recordScan(q, "Not in Phase 2");
+        }
         resultsArea.innerHTML = `
           <div class="p-4 rounded-2xl bg-[var(--card,#ffffff)] border border-[var(--error,#dc2626)] text-center space-y-2.5">
             <div class="text-sm font-bold text-[var(--error,#dc2626)]">Not in Phase 2 Allocation</div>
@@ -343,6 +610,13 @@
         const m = matches[0];
         const meta = SITE_META[m.site];
         addRecent(m.serial, m.site);
+        let dupPill = "";
+        if (fromScan) {
+          const st = recordScan(m.serial, m.site, meta.state, meta.lga);
+          if (st === "Duplicate") {
+            dupPill = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Duplicate</span>`;
+          }
+        }
         resultsArea.innerHTML = `
           <div class="p-3.5 rounded-2xl bg-[var(--card,#ffffff)] border-2 border-[var(--primary,#1d4ed8)] shadow-sm space-y-2.5">
             <div class="flex items-start justify-between gap-2">
@@ -354,9 +628,12 @@
                 </div>
                 <div class="text-xs text-[var(--muted-foreground,#64748b)] mt-0.5">${meta.lga} LGA, ${meta.state} State</div>
               </div>
-              <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)]">
-                Phase 2
-              </span>
+              <div class="flex flex-col items-end gap-1 shrink-0">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary,#1d4ed8)] text-[var(--primary-foreground,#ffffff)]">
+                  Phase 2
+                </span>
+                ${dupPill}
+              </div>
             </div>
             <div class="pt-2 border-t border-[var(--border,#e2e8f0)] flex items-center justify-between gap-2">
               <div class="min-w-0">
@@ -694,7 +971,8 @@
 
     scanBtn.addEventListener("click", openScanner);
 
-    // Initial empty state
+    // Initial empty state + restore any saved scan session
+    renderScanLog();
     runSearch("");
   </script>
 </body>
